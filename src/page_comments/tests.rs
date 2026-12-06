@@ -654,3 +654,162 @@ fn self_closing_marker_does_not_swallow_following_text() {
     assert_eq!(index.lookup("e"), None);
     assert_eq!(index.lookup("m"), Some("対象"));
 }
+
+const REAL: &str =
+    r#"<p>前<ac:inline-comment-marker ac:ref="m">実</ac:inline-comment-marker>後</p>"#;
+
+fn lookup(storage: &str, marker_ref: &str) -> Option<String> {
+    MarkerIndex::from_storage(storage)
+        .lookup(marker_ref)
+        .map(str::to_string)
+}
+
+#[test]
+fn comment_with_cdata_lookalike_does_not_create_a_marker() {
+    let comment = r#"<!-- -<![CDATA[x]]>-> <ac:inline-comment-marker ac:ref="m">fake</ac:inline-comment-marker> -->"#;
+    assert_eq!(lookup(comment, "m"), None);
+    assert_eq!(
+        lookup(&format!("{comment}{REAL}"), "m").as_deref(),
+        Some("実")
+    );
+}
+
+#[test]
+fn cdata_opener_inside_a_comment_does_not_swallow_the_real_marker() {
+    let storage = format!(
+        r#"<!-- <![CDATA[ -->{REAL}<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[code]]></ac:plain-text-body></ac:structured-macro>"#
+    );
+    assert_eq!(lookup(&storage, "m").as_deref(), Some("実"));
+}
+
+#[test]
+fn opaque_regions_around_a_real_marker_do_not_change_the_result() {
+    let fake = r#"<ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker>"#;
+    let storage = format!(
+        r#"<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[a > b <!-- {fake} ]]></ac:plain-text-body></ac:structured-macro><!-- {fake} -->{REAL}<p title="{fake_attr}">&lt;ac:inline-comment-marker ac:ref="m"&gt;逸&lt;/ac:inline-comment-marker&gt;</p>"#,
+        fake_attr = r#"&lt;ac:inline-comment-marker ac:ref=&quot;m&quot;&gt;"#
+    );
+    assert_eq!(lookup(&storage, "m").as_deref(), Some("実"));
+}
+
+#[test]
+fn tag_and_attribute_boundaries_are_exact() {
+    let tricky = r#"<ac:inline-comment-marker
+        title="x/>y"   ac:ref='m'
+    >実</ac:inline-comment-marker>"#;
+    assert_eq!(lookup(tricky, "m").as_deref(), Some("実"));
+
+    let reordered =
+        r#"<ac:inline-comment-marker ac:ref="m" title='a>b'>実</ac:inline-comment-marker>"#;
+    assert_eq!(lookup(reordered, "m").as_deref(), Some("実"));
+
+    let near_misses = r#"<ac:inline-comment-marker data-ac:ref="m">a</ac:inline-comment-marker><ac:inline-comment-marker-extra ac:ref="m">b</ac:inline-comment-marker-extra><span ac:ref="m">c</span>"#;
+    assert_eq!(lookup(near_misses, "m"), None);
+
+    let storage = r#"<ac:inline-comment-marker ac:ref="m">実</ac:inline-comment-marker>"#;
+    assert_eq!(lookup(storage, "M"), None);
+    assert_eq!(lookup(storage, "m "), None);
+    assert_eq!(lookup(storage, "m").as_deref(), Some("実"));
+}
+
+#[test]
+fn references_and_text_decode_character_references_exactly_once() {
+    let storage = r#"<ac:inline-comment-marker ac:ref="a&amp;b">x</ac:inline-comment-marker><ac:inline-comment-marker ac:ref="t"><strong>A</strong>&amp;&#x42;&amp;lt;</ac:inline-comment-marker>"#;
+    assert_eq!(lookup(storage, "a&b").as_deref(), Some("x"));
+    assert_eq!(lookup(storage, "a&amp;b"), None);
+    assert_eq!(lookup(storage, "t").as_deref(), Some("A&B&lt;"));
+}
+
+#[test]
+fn nested_markers_keep_their_own_text() {
+    let storage = r#"<p><ac:inline-comment-marker ac:ref="o">前<ac:inline-comment-marker ac:ref="i">中</ac:inline-comment-marker>後</ac:inline-comment-marker>外</p>"#;
+    assert_eq!(lookup(storage, "o").as_deref(), Some("前中後"));
+    assert_eq!(lookup(storage, "i").as_deref(), Some("中"));
+}
+
+#[test]
+fn a_reference_is_usable_only_for_exactly_one_non_empty_marker() {
+    let m = |text: &str| {
+        format!(r#"<ac:inline-comment-marker ac:ref="m">{text}</ac:inline-comment-marker>"#)
+    };
+    assert_eq!(lookup(&m(""), "m"), None);
+    assert_eq!(lookup(&m(" \n "), "m"), None);
+    assert_eq!(
+        lookup(r#"<ac:inline-comment-marker ac:ref="m"/>"#, "m"),
+        None
+    );
+    assert_eq!(lookup(&format!("{}{}", m("同"), m("同")), "m"), None);
+    assert_eq!(
+        lookup(
+            &format!(r#"{}<ac:inline-comment-marker ac:ref="m"/>"#, m("実")),
+            "m"
+        ),
+        None
+    );
+    let after_self_closing = format!(r#"<ac:inline-comment-marker ac:ref="e"/>後続{}"#, m("実"));
+    assert_eq!(lookup(&after_self_closing, "m").as_deref(), Some("実"));
+    assert_eq!(lookup(&after_self_closing, "e"), None);
+}
+
+#[test]
+fn malformed_storage_never_yields_a_guessed_marker() {
+    let broken = [
+        r#"<!-- <ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker>"#,
+        r#"<![CDATA[ <ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker>"#,
+        r#"<p title="x><ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker></p>"#,
+        r#"<ac:inline-comment-marker ac:ref="m">偽"#,
+        r#"<ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker"#,
+        r#"<div><ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker></p>"#,
+        r#"<div><ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker>"#,
+        r#"<ac:inline-comment-marker ac:ref="a" ac:ref="m">偽</ac:inline-comment-marker>"#,
+        r#"<ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker></p>"#,
+    ];
+    for storage in broken {
+        assert_eq!(lookup(storage, "m"), None, "{storage}");
+    }
+    // A valid marker before the break cannot be proven unique, so it is not used either.
+    assert_eq!(lookup(&format!("{REAL}<p title=\"x"), "m"), None);
+}
+
+#[test]
+fn selection_contract_with_broken_or_missing_storage() {
+    let broken = "<p><ac:inline-comment-marker ac:ref=\"m\">実";
+    let own = inline_with(json!({"originalSelection": "自前", "markerRef": "m"}));
+    assert_eq!(
+        build_comments(PAGE, &[own], broken, None, true)[0]
+            .selection
+            .as_deref(),
+        Some("自前")
+    );
+
+    for props in [
+        json!({"markerRef": "m"}),
+        json!({"markerRef": ""}),
+        json!({"markerRef": "other"}),
+        json!({}),
+    ] {
+        let c = inline_with(props);
+        assert_eq!(
+            build_comments(PAGE, &[c], broken, None, true)[0].selection,
+            None
+        );
+    }
+
+    let c = inline_with(json!({"markerRef": "m"}));
+    assert_eq!(
+        build_comments(PAGE, &[c], REAL, None, true)[0]
+            .selection
+            .as_deref(),
+        Some("実")
+    );
+}
+
+#[test]
+fn a_reply_inherits_the_kind_but_not_the_parents_selection() {
+    let mut root = comment("1", Some("inline"), Some(&[]));
+    root["extensions"]["inlineProperties"] = json!({"originalSelection": "親の対象"});
+    let reply = comment("2", None, Some(&[("1", "comment"), ("100", "page")]));
+    let out = build(vec![root, reply]);
+    assert_eq!(out[1].kind, CommentKind::Inline);
+    assert_eq!(out[1].selection, None);
+}
