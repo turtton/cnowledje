@@ -15,7 +15,13 @@ nix build                    # Nix package build
 nix develop                  # enter dev shell (provides bashInteractive)
 ```
 
-No CI exists yet. Run `cargo fmt && cargo clippy && cargo test` before committing.
+CI (`.github/workflows/ci.yml`) runs the same checks on every pull request. Run them locally before committing:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features --locked -- -D warnings
+cargo test --all-targets --locked
+```
 
 ## Project structure
 
@@ -27,6 +33,10 @@ No CI exists yet. Run `cargo fmt && cargo clippy && cargo test` before committin
 | `src/client.rs` | `ConfluenceClient` — HTTP (GET-only) |
 | `src/jira_client.rs` | `JiraClient` — HTTP (GET-only), shares `build_http_client`/`handle_response` with `client.rs` |
 | `src/config.rs` | Config loading: env vars → system keyring (token only) → TOML file → defaults. Also loads `JiraConfig` (`load_jira_config`) |
+| `src/page_history/` | Page version history (network-free): response types, previous-version chain traversal (`list_versions`/`show_version`/`diff_versions` take a `fetch` closure), unified diff (`similar`) and text rendering |
+| `src/client/page_history.rs` | `ConfluenceClient::content_version_request` / `get_content_version` — GET `/content/{id}` for the latest or a historical version (child module of `client.rs`) |
+| `src/cli/page_history.rs` | clap args for `page-history list\|show\|diff` — binary-only |
+| `src/history_cmd.rs` | Binary-side runner for `page-history` (config, limit resolution, printing); distinct from the lib `page_history` module |
 | `src/cql.rs` | CQL generation + page ID extraction |
 | `src/jql.rs` | JQL generation + issue key extraction (Jira analogue of `cql.rs`) |
 | `src/markdown.rs` | Confluence storage HTML → Markdown converter; also renders Jira issue description/comments (`render_issue_content`) |
@@ -61,7 +71,7 @@ Config file (path resolved via `dirs::config_dir()`, profiles: `[default]`, `[st
 - macOS: `~/Library/Application Support/cnowledje/config.toml`
 - Windows: `%APPDATA%\cnowledje\config.toml`
 
-TOML-only settings (no env var override): `default_limit` (default: 10), `max_limit` (default: 50). Note: `default_limit` is loaded but not currently applied to the CLI's `--limit` default (which is hardcoded to 10 in clap).
+TOML-only settings (no env var override): `default_limit` (default: 10), `max_limit` (default: 50). Note: `default_limit` is not applied to `search`/`children` `--limit` (hardcoded to 10 in clap); only `page-history list` uses it when `--limit` is omitted (capped by `max_limit`).
 
 **Token resolution order:**
 - Confluence: `CONFLUENCE_TOKEN` env var → system keyring (service `cnowledje`, account = profile name) → error.
@@ -129,6 +139,7 @@ Unit tests live inside each module (`#[cfg(test)]`). Integration tests are in `t
 - Config round-trips including `jira_*` `ProfileConfig` fields and `load_profile_config_at_path` merge preservation
 - Bundled skill set (`skill::BUNDLED_SKILLS` contains exactly `confluence-lookup` and `jira-lookup`)
 - Unified search source planning (routing, query-less filter searches, and conflicting backend flags) and clap parsing for flattened `issue`, `search --source`, and `config init` section flags
+- Page history (`src/page_history/` unit tests, `src/client/page_history.rs` request-building tests, `src/cli/page_history.rs` clap tests, `tests/page_history.rs`): in-memory fixtures only — version chains (e.g. 7→5→1), limits and `--from-version` resumption, terminal vs. unexpanded `history`, mismatched/non-descending versions, historical response IDs that differ from the input ID, empty vs. missing body, Markdown-level diffs (Japanese, `sv-translation`, multiple hunks, reversed/same versions) and request method/URL/query (built with `.build()`, never sent)
 
 No live HTTP tests exist. Mock server tests are a planned future addition.
 
@@ -144,3 +155,15 @@ Do not add: raw CQL input, raw JQL input, write operations (POST/PUT/PATCH/DELET
 - `children --space KEY` lists all current pages via GET `/content?spaceKey=...&type=page&status=current`; enforces `allowed_spaces`. ID-based listing uses token permissions, like `page`.
 - Limits are positive and capped by `max_limit`; pagination is manual through `next_start` and `--start`. API next links supply offsets only and are never followed with credentials.
 - `page` expands `ancestors`; root resolution may GET a space homepage or exact-title search but never fetches child lists. `src/navigation.rs` owns resolution and navigation output. Lists use API order, not macro sort/depth/excerpt settings.
+
+## Page history
+
+`page-history list|show|diff <ID-or-URL>` is a separate command; `page`, `PageArgs`, `run_page` and `PageOutput` are unchanged. All requests are GET `{base_url}{api_path}/content/{id}` (standard endpoint only — no experimental `/content/{id}/version`, Cloud v2, or fallback). The ID comes from `cql::extract_page_id`; an input URL's host is never contacted. Token permissions apply (no `allowed_spaces` check), like `page`.
+
+- **Version query rules** — the latest version is requested **without** `version`/`status` (`expand=version,history.previousVersion[,body.storage]`). An older version N is requested as `status=historical&version=N`; `version=N` is never sent without `status=historical`. A response whose `version.number` differs from the request is `invalid_response`. `show`/`diff` first read the latest version and reuse it when the requested number equals it; a number above it is `not_found`.
+- **Chain traversal** — the previous version comes from `history.previousVersion.number` of the version being read (never `latest - 1`; numbers may have gaps). The chain ends only when `history` exists, has no `previousVersion`, and `history._expandable` has no `previousVersion` key. A missing `history`, an unexpanded or number-less reference, or a previous number that is not smaller than the current one is `invalid_response` — partial history is never presented as complete. `list` takes `--from-version` (inclusive) and returns `next_version` (null after the first version); cost is about one GET per listed version. Default `--limit` is `default_limit` capped by `max_limit`; explicit values above `max_limit` are `limit_exceeded`.
+- **IDs and URLs** — `page_id` in outputs is the ID extracted from the input; the response `id` of a historical version (which may be a different content ID) is neither validated nor printed. `show`'s `url` is built with `make_page_url` from that version's response `_links` and may be version-specific.
+- **`show`/`diff` content** — bodies are converted with the pure `markdown::html_to_markdown` (same `--language` for both sides); no CQL-based `excerpt-include` ID resolution, because that would use the current page state. Bodies are never truncated (consistent with `page`). A missing `body.storage` is `invalid_response`; `""` is a valid empty body.
+- **Diff** — `similar` (`TextDiff::from_lines`, unified format, context 3) over Markdown only; LF lines, a final LF is added to non-empty bodies. Headers are `page-<ID>-v<FROM>.md` / `page-<ID>-v<TO>.md`. Text stdout is only the patch (empty when identical); JSON is `{page_id, from_version, to_version, changed, diff}`. `diff` with no versions compares the previous-link version of the latest with the latest and fails (`invalid_arguments`) for a single-version page; FROM/TO may be given in either order and the same number yields an empty diff after checking it exists.
+- **Errors** — adds only `invalid_response` (`ConfluenceError::InvalidResponse`); 401/403/404 keep their kinds, and 404 names the page and version.
+- **Module layout** — pure logic and types live in the lib module `src/page_history/` (the `fetch` closure is injected so tests need no HTTP); `src/client/page_history.rs` builds/sends the request; the binary-only `src/cli/page_history.rs` (args) and `src/history_cmd.rs` (runner) are intentionally not named `page_history` at the same level as the lib module.

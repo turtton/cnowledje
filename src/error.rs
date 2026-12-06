@@ -80,6 +80,9 @@ pub enum ConfluenceError {
         "a search query or --label is required to search Confluence; add one or use --source jira"
     )]
     QueryRequiredForConfluence,
+
+    #[error("invalid Confluence response: {0}")]
+    InvalidResponse(String),
 }
 
 impl ConfluenceError {
@@ -111,6 +114,7 @@ impl ConfluenceError {
             ConfluenceError::NoSearchCriteria => "no_search_criteria",
             ConfluenceError::InvalidArguments(_) => "invalid_arguments",
             ConfluenceError::QueryRequiredForConfluence => "query_required",
+            ConfluenceError::InvalidResponse(_) => "invalid_response",
         }
     }
 }

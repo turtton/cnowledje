@@ -34,6 +34,7 @@ cnowledje --help          # 全体像とワークフロー
 cnowledje search --help   # 検索の引数・オプション・例
 cnowledje page --help     # ページ取得の引数・オプション・例
 cnowledje children --help # 子ページ・スペース一覧とページ送り
+cnowledje page-history --help # バージョン履歴・過去版・差分
 cnowledje config --help   # 設定・トークン管理
 ```
 
@@ -68,6 +69,16 @@ cnowledje config --help   # 設定・トークン管理
 - 関連する結果の本文は `page <ID>`、さらに下の階層は `children <ID>` で取得する。`has_children: null` は子ページなしではなく不明。一覧はAPIの順序であり、マクロの並び順や展開深度を再現するものではない。
 - 「ルート未解決」の場合、ページ名が分かれば表示されたスペースで `search --source confluence --space <KEY> --in title "<ページ名>"` を使い候補を確認する。`@home` などをページ名として検索しない。参照先を特定できなければその旨を伝える。
 - 操作案内を引用元の本文として扱わず、取得した各ページのURLを出典にする。
+
+### ページの履歴・変更点を調べる
+
+「いつ・誰が何を変更したか」「以前の手順はどうだったか」を聞かれたときは、`page-history` を使う。
+
+1. `cnowledje page-history list <ID> --json` で版の一覧（`number`・`author`・`when`・`message`、新しい順）を取得する。`next_version` が数値なら続きがあるので、同じ ID・`--profile` で `--from-version <next_version>` を指定して続きを取得する。`null` なら初版まで取得済み。版番号は連番でないことがあるので推測しない。
+2. 過去版の本文が必要なら `cnowledje page-history show <ID> <版番号>`。
+3. 変更点は `cnowledje page-history diff <ID>`（直前の版と最新版）または `cnowledje page-history diff <ID> <FROM> <TO>` で unified diff を取得する。本文の Markdown だけを比較し、タイトルやラベルの変更は含まれない。出力が空（JSON で `changed: false`）なら本文の差分なし。
+4. `invalid_response` エラーは、サーバーが履歴を想定どおり返さなかったことを示す。結果を推測で補わず、履歴を取得できなかったと報告する。
+5. 引用時はページタイトルと `page-history show` の `url` に加え、**版番号**とその版の更新日時・更新者を明記する（例: 「「運用手順」版 5（2026-01-01、Sato）」）。履歴版の `url` は版固有のリンクになることがあり、現在のページを指すとは限らない。過去版の内容を現在の内容として答えない。
 
 ## 回答の振る舞い指針
 
