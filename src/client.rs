@@ -4,6 +4,8 @@ use reqwest::{
 };
 use url::Url;
 
+mod comments;
+
 use crate::error::ConfluenceError;
 use crate::models::{
     AttachmentListResponse, PageListResponse, PageResponse, SearchResponse, SpaceWithHomepage,
