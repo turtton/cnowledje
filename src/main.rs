@@ -32,7 +32,7 @@ use cnowledje::models::{
     UnifiedSearchOutput, JIRA_NOTICE, NOTICE,
 };
 use cnowledje::skill;
-use cnowledje::types::{IssueFormat, PageFormat, SearchIn, SearchSource};
+use cnowledje::types::{CommentsFormat, IssueFormat, PageFormat, SearchIn, SearchSource};
 use url::Url;
 
 #[tokio::main]
@@ -79,6 +79,20 @@ async fn main() {
         Commands::Page(args) => {
             let json = args.json || args.format == PageFormat::Json;
             match run_page(args).await {
+                Ok(()) => 0,
+                Err(e) => {
+                    if json {
+                        print_error_json(&e);
+                    } else {
+                        eprintln!("error: {}", e);
+                    }
+                    1
+                }
+            }
+        }
+        Commands::PageComments(args) => {
+            let json = args.effective_format() == CommentsFormat::Json;
+            match cli::run_page_comments(args).await {
                 Ok(()) => 0,
                 Err(e) => {
                     if json {

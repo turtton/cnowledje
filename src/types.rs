@@ -45,3 +45,11 @@ pub enum IssueFormat {
     Json,
     Plain,
 }
+
+/// Output format for the page-comments command.
+#[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
+pub enum CommentsFormat {
+    Markdown,
+    Json,
+    Plain,
+}

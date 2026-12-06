@@ -5,12 +5,16 @@ use cnowledje::types::{IssueFormat, PageFormat, SearchIn, SearchSource};
 pub mod page_history;
 
 pub use page_history::PageHistoryArgs;
+mod page_comments;
+
+pub use page_comments::{run_page_comments, PageCommentsArgs};
 
 const MAIN_AFTER_HELP: &str = "\
 TYPICAL WORKFLOW:
   1. Find candidates:      cnowledje search \"<keywords>\" --json
      (searches Confluence and Jira; restrict with --source confluence|jira)
   2. Read a page:          cnowledje page <ID>
+     Read its discussion:  cnowledje page-comments <ID>
   3. Read an issue:        cnowledje issue <KEY>
   4. Cite the source (title/key, URL, last-modified/updated) in your answer.
 
@@ -119,6 +123,8 @@ pub enum Commands {
     Page(PageArgs),
     /// List, read, or diff the saved versions of a Confluence page.
     PageHistory(PageHistoryArgs),
+    /// Retrieve inline and footer comments (with replies) of a Confluence page.
+    PageComments(PageCommentsArgs),
     /// List direct child pages, or all pages in a space.
     Children(ChildrenArgs),
     /// Retrieve a Jira issue by key or URL (includes comments).
