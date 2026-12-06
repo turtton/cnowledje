@@ -9,6 +9,8 @@ use crate::models::{
     AttachmentListResponse, PageListResponse, PageResponse, SearchResponse, SpaceWithHomepage,
 };
 
+mod page_history;
+
 /// Build a `reqwest::Client` with the Bearer auth header set for `token`.
 ///
 /// The token value is marked sensitive so it will not appear in debug

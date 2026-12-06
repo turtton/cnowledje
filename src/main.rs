@@ -1,4 +1,5 @@
 mod cli;
+mod history_cmd;
 
 use clap::Parser;
 use std::collections::{HashMap, HashSet};
@@ -78,6 +79,20 @@ async fn main() {
         Commands::Page(args) => {
             let json = args.json || args.format == PageFormat::Json;
             match run_page(args).await {
+                Ok(()) => 0,
+                Err(e) => {
+                    if json {
+                        print_error_json(&e);
+                    } else {
+                        eprintln!("error: {}", e);
+                    }
+                    1
+                }
+            }
+        }
+        Commands::PageHistory(args) => {
+            let json = args.json();
+            match history_cmd::run_page_history(args).await {
                 Ok(()) => 0,
                 Err(e) => {
                     if json {

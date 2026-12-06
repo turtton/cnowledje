@@ -2,6 +2,10 @@ use clap::{Args, Parser, Subcommand};
 
 use cnowledje::types::{IssueFormat, PageFormat, SearchIn, SearchSource};
 
+pub mod page_history;
+
+pub use page_history::PageHistoryArgs;
+
 const MAIN_AFTER_HELP: &str = "\
 TYPICAL WORKFLOW:
   1. Find candidates:      cnowledje search \"<keywords>\" --json
@@ -113,6 +117,8 @@ pub enum Commands {
     Search(SearchArgs),
     /// Retrieve a Confluence page by ID or URL.
     Page(PageArgs),
+    /// List, read, or diff the saved versions of a Confluence page.
+    PageHistory(PageHistoryArgs),
     /// List direct child pages, or all pages in a space.
     Children(ChildrenArgs),
     /// Retrieve a Jira issue by key or URL (includes comments).
