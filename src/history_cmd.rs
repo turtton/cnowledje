@@ -1,10 +1,9 @@
 use cnowledje::client::ConfluenceClient;
 use cnowledje::config::load_config;
-use cnowledje::cql::extract_page_id;
 use cnowledje::error::ConfluenceError;
 use cnowledje::page_history::{
     diff_versions, format_diff_text, format_list_human, format_show_markdown, list_versions,
-    show_version,
+    parse_page_id, show_version,
 };
 
 use crate::cli::page_history::{PageHistoryArgs, PageHistorySubcommand};
@@ -38,7 +37,7 @@ pub async fn run_page_history(args: PageHistoryArgs) -> Result<(), ConfluenceErr
     match args.command {
         PageHistorySubcommand::List(args) => {
             let config = load_config(args.profile.as_deref())?;
-            let page_id = extract_page_id(&args.page_id_or_url)?;
+            let page_id = parse_page_id(&args.page_id_or_url)?;
             let limit = resolve_limit(args.limit, config.default_limit, config.max_limit)?;
             let client = ConfluenceClient::new(&config.base_url, &config.api_path, &config.token)?;
             let output = list_versions(&page_id, args.from_version, limit, |version, expand| {
@@ -53,7 +52,7 @@ pub async fn run_page_history(args: PageHistoryArgs) -> Result<(), ConfluenceErr
         }
         PageHistorySubcommand::Show(args) => {
             let config = load_config(args.profile.as_deref())?;
-            let page_id = extract_page_id(&args.page_id_or_url)?;
+            let page_id = parse_page_id(&args.page_id_or_url)?;
             let client = ConfluenceClient::new(&config.base_url, &config.api_path, &config.token)?;
             let output = show_version(
                 &config.base_url,
@@ -71,7 +70,7 @@ pub async fn run_page_history(args: PageHistoryArgs) -> Result<(), ConfluenceErr
         }
         PageHistorySubcommand::Diff(args) => {
             let config = load_config(args.profile.as_deref())?;
-            let page_id = extract_page_id(&args.page_id_or_url)?;
+            let page_id = parse_page_id(&args.page_id_or_url)?;
             let client = ConfluenceClient::new(&config.base_url, &config.api_path, &config.token)?;
             let range = args.from_version.zip(args.to_version);
             let output = diff_versions(

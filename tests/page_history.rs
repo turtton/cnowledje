@@ -206,3 +206,51 @@ async fn failures_have_stable_kinds() {
         .unwrap_err();
     assert_eq!(err.kind(), "invalid_arguments");
 }
+
+fn large_body(last: &str) -> String {
+    let mut html: String = (1..=4000)
+        .map(|n| format!("<p>paragraph number {n} with some padding text</p>"))
+        .collect();
+    html.push_str(&format!("<p>{last}</p>"));
+    html
+}
+
+#[tokio::test]
+async fn show_outputs_bodies_over_fifty_thousand_chars_in_full() {
+    let pages = Pages {
+        latest: version(2, Some(1), &large_body("LAST LINE")),
+        old: vec![(1, version(1, None, &large_body("OLD LAST LINE")))],
+    };
+    for number in [1, 2] {
+        let output = show_version("https://conf.example", "1", number, None, |v, e| {
+            pages.fetch(v, e)
+        })
+        .await
+        .unwrap();
+        assert!(output.content_markdown.chars().count() > 50_000);
+        let json = serde_json::to_value(&output).unwrap();
+        let markdown = json["content_markdown"].as_str().unwrap();
+        let last = if number == 1 {
+            "OLD LAST LINE"
+        } else {
+            "LAST LINE"
+        };
+        assert!(markdown.trim_end().ends_with(last));
+        assert!(!markdown.contains("truncated"));
+        assert!(format_show_markdown(&output).trim_end().ends_with(last));
+    }
+}
+
+#[tokio::test]
+async fn diff_detects_a_difference_after_fifty_thousand_chars() {
+    let pages = Pages {
+        latest: version(2, Some(1), &large_body("final B")),
+        old: vec![(1, version(1, None, &large_body("final A")))],
+    };
+    let output = diff_versions("1", None, None, |v, e| pages.fetch(v, e))
+        .await
+        .unwrap();
+    assert!(output.changed);
+    assert!(output.diff.contains("-final A\n+final B\n"));
+    assert_eq!(output.diff.matches("@@").count(), 2);
+}

@@ -4,9 +4,8 @@ use reqwest::Request;
 use url::Url;
 
 use super::{handle_response, ConfluenceClient};
-use crate::cql::extract_page_id;
 use crate::error::ConfluenceError;
-use crate::page_history::{ContentVersion, VersionExpand};
+use crate::page_history::{parse_page_id, ContentVersion, VersionExpand};
 
 impl ConfluenceClient {
     /// Build (without sending) the request for one version of a page.
@@ -21,7 +20,7 @@ impl ConfluenceClient {
         version: Option<u32>,
         expand: VersionExpand,
     ) -> Result<Request, ConfluenceError> {
-        let page_id = extract_page_id(page_id)?;
+        let page_id = parse_page_id(page_id)?;
         let url: Url = self.api_url(&format!("/content/{page_id}"))?;
         let mut query = Vec::new();
         if let Some(version) = version {
@@ -130,7 +129,13 @@ mod tests {
             .unwrap();
         assert_eq!(request.url().host_str(), Some("conf.example"));
         assert_eq!(request.url().path(), "/confluence/rest/api/content/77");
-        for bad in ["", "  ", "abc", "https://conf.example/display/SPACE/Title"] {
+        for bad in [
+            "",
+            "  ",
+            "abc",
+            "https://conf.example/display/SPACE/Title",
+            "https://conf.example/pages/viewpage.action?pageId=",
+        ] {
             assert!(client()
                 .content_version_request(bad, None, VersionExpand::Body)
                 .is_err());

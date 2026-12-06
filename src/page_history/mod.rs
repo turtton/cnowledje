@@ -29,6 +29,17 @@ use crate::models::NOTICE;
 
 pub use render::{format_diff_text, format_list_human, format_show_markdown, unified_diff};
 
+/// Extract the numeric page ID from an ID or URL. Unlike
+/// [`crate::cql::extract_page_id`] this rejects an empty ID (such as the value
+/// of `?pageId=`), so a request path never ends up as `/content/`.
+pub fn parse_page_id(input: &str) -> Result<String, ConfluenceError> {
+    let id = crate::cql::extract_page_id(input)?;
+    if id.is_empty() {
+        return Err(ConfluenceError::InvalidPageUrl(input.to_string()));
+    }
+    Ok(id)
+}
+
 /// Which fields of `/content/{id}` a request expands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VersionExpand {
@@ -515,6 +526,27 @@ mod tests {
 
     fn numbers(output: &VersionListOutput) -> Vec<u32> {
         output.versions.iter().map(|v| v.number).collect()
+    }
+
+    #[test]
+    fn parse_page_id_rejects_empty_ids() {
+        assert_eq!(parse_page_id(" 42 ").unwrap(), "42");
+        assert_eq!(
+            parse_page_id("https://c.example/pages/viewpage.action?pageId=7").unwrap(),
+            "7"
+        );
+        for bad in [
+            "",
+            "   ",
+            "https://c.example/pages/viewpage.action?pageId=",
+            "https://c.example/display/SPACE/Title",
+        ] {
+            assert_eq!(
+                parse_page_id(bad).unwrap_err().kind(),
+                "invalid_page_url",
+                "{bad:?}"
+            );
+        }
     }
 
     #[tokio::test]

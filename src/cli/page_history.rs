@@ -244,6 +244,31 @@ mod tests {
     }
 
     #[test]
+    fn page_history_rejects_max_chars_and_children_is_unchanged() {
+        for args in [
+            &["page-history", "show", "42", "5", "--max-chars", "10"][..],
+            &["page-history", "diff", "42", "--max-chars", "10"],
+            &["page-history", "list", "42", "--max-chars", "10"],
+        ] {
+            let error = parse(args).err().expect("--max-chars must be rejected");
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument);
+        }
+        match parse(&["children", "42", "--start", "3", "--limit", "5", "--json"])
+            .unwrap()
+            .command
+        {
+            Commands::Children(args) => {
+                assert_eq!(args.start, 3);
+                assert_eq!(args.limit, 5);
+                assert!(args.json);
+            }
+            _ => panic!("expected children"),
+        }
+        assert!(parse(&["children", "--space", "DEV"]).is_ok());
+        assert!(parse(&["children", "42", "--limit", "0"]).is_err());
+    }
+
+    #[test]
     fn existing_page_command_is_unchanged() {
         match parse(&["page", "42", "--format", "storage-html"])
             .unwrap()
