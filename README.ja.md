@@ -381,7 +381,7 @@ cnowledje page-comments 123456789 --format plain
 
 JSONには `page_id`、`title`、`url`、`last_modified`、`notice`、API順のフラットな `comments` 配列が含まれ、各コメントは `id`、`parent_id`、`kind`、`author`、`created`、`selection`、`resolution_status`、`body_markdown` を持ちます。`parent_id` はトップレベルのコメントではページID、返信（返信への返信を含む）では親コメントID、親を特定できない場合は `null` です。`kind` は `inline`・`footer`・`unknown` で、種別を持たない返信は親から引き継ぎます。`selection` はインラインコメントの対象テキストで、コメントの `originalSelection`、なければ同じ `markerRef` を持つページ内の `ac:inline-comment-marker` のテキストを使い、どちらも得られない場合（対象文の編集後や解決後など）は `null` です。`resolution_status` はConfluenceの値（`resolved`、`open` など）をそのまま返し、サーバーが返さなければ `null` です（欠落は「未解決」を意味しません）。`author` と `created` は最終編集ではなく作成時の履歴に基づきます。
 
-MarkdownとplainではトップレベルのコメントをInline/Footer、返信を `Reply #<id> → #<親>` と表示し、不明な場合は `(parent unknown)`・`(kind unknown)` と明示します。
+MarkdownとplainではトップレベルのコメントをInline/Footer、返信を `Reply #<id> → #<親>`（plainでは `Reply #<id> to #<親>`）と表示し、不明な場合は `(parent unknown)`・`(kind unknown)` と明示します。
 
 ### 課題
 

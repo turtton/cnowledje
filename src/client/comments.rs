@@ -91,12 +91,16 @@ impl ConfluenceClient {
 /// An unreadable or non-advancing offset is an error, so that a broken server
 /// can neither loop forever nor yield a silently partial result.
 fn next_start(next: Option<&str>, current: u32) -> Result<Option<u32>, ConfluenceError> {
-    let Some(next) = next.map(str::trim).filter(|n| !n.is_empty()) else {
+    let Some(next) = next else {
         return Ok(None);
     };
     let invalid = |reason: &str| {
         ConfluenceError::InvalidResponse(format!("comment pagination link \"{next}\": {reason}"))
     };
+    let next = next.trim();
+    if next.is_empty() {
+        return Err(invalid("empty link"));
+    }
     let placeholder = Url::parse("http://placeholder.invalid/")?;
     let url = placeholder
         .join(next)
@@ -299,9 +303,13 @@ mod tests {
     }
 
     #[test]
-    fn missing_or_empty_next_ends_pagination() {
+    fn only_a_missing_next_ends_pagination_and_blank_ones_are_errors() {
         assert_eq!(next_start(None, 0).unwrap(), None);
-        assert_eq!(next_start(Some(""), 0).unwrap(), None);
+        assert!(next_start(Some("  "), 0).is_err());
+        assert!(matches!(
+            next_start(Some(""), 0),
+            Err(ConfluenceError::InvalidResponse(_))
+        ));
     }
 
     #[test]
@@ -376,6 +384,12 @@ mod tests {
             http_error(302),
             http_error(200),
             ConfluenceError::InvalidResponse("decode".into()),
+            reqwest::Client::new()
+                .get("not a url")
+                .build()
+                .map(|_| ())
+                .map_err(ConfluenceError::RequestError)
+                .unwrap_err(),
             ConfluenceError::JsonError(serde_json::from_str::<u8>("x").unwrap_err()),
         ];
         for failure in failures {

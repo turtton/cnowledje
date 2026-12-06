@@ -30,7 +30,6 @@ pub use render::{render_markdown, render_plain};
 /// One batch from `GET /content/{id}/child/comment`.
 #[derive(Debug, Deserialize)]
 pub struct CommentListResponse {
-    #[serde(default)]
     pub results: Vec<RawComment>,
     #[serde(rename = "_links", default)]
     pub links: Option<CommentListLinks>,

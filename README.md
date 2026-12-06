@@ -406,7 +406,7 @@ cnowledje page-comments 123456789 --format plain
 
 JSON contains `page_id`, `title`, `url`, `last_modified`, `notice`, and a flat `comments` array in API order. Each comment has `id`, `parent_id`, `kind`, `author`, `created`, `selection`, `resolution_status`, and `body_markdown`. `parent_id` is the page ID for a top-level comment, the parent comment ID for a reply (including replies to replies), and `null` when the parent cannot be determined. `kind` is `inline`, `footer` or `unknown` (replies without their own kind inherit their parent's). `selection` is the text an inline comment refers to — the comment's `originalSelection`, else the text under the page's `ac:inline-comment-marker` with the same `markerRef` — and is `null` when neither is available (for example after the marked text was edited or the comment was resolved). `resolution_status` is Confluence's value passed through (e.g. `resolved`, `open`) and is `null` when the server does not report one; absence does not mean "open". `author` and `created` come from the comment's creation history, not its last edit.
 
-Markdown and plain output label top-level comments `Inline #<id>` / `Footer #<id>`, replies `Reply #<id> → #<parent>`, and mark unknown cases explicitly as `(parent unknown)` and `(kind unknown)`.
+Markdown and plain output label top-level comments `Inline #<id>` / `Footer #<id>`, replies `Reply #<id> → #<parent>` (plain: `Reply #<id> to #<parent>`), and mark unknown cases explicitly as `(parent unknown)` and `(kind unknown)`.
 
 ### Issue
 

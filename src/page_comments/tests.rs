@@ -618,3 +618,39 @@ fn created_timestamps_are_preserved_verbatim_in_every_format() {
         );
     }
 }
+
+#[test]
+fn a_batch_without_results_is_rejected_instead_of_read_as_empty() {
+    assert!(serde_json::from_str::<CommentListResponse>("{}").is_err());
+    assert!(serde_json::from_str::<CommentListResponse>(r#"{"_links":{}}"#).is_err());
+}
+
+#[test]
+fn markers_inside_cdata_comments_or_escaped_text_are_not_indexed() {
+    let fake = r#"<ac:inline-comment-marker ac:ref="m">サンプル</ac:inline-comment-marker>"#;
+    let storage = format!(
+        r#"<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[x > y; {fake}]]></ac:plain-text-body></ac:structured-macro><!-- {fake} --><p>&lt;ac:inline-comment-marker ac:ref="m"&gt;エスケープ&lt;/ac:inline-comment-marker&gt;</p>"#
+    );
+    assert_eq!(MarkerIndex::from_storage(&storage).lookup("m"), None);
+
+    let c = inline_with(json!({"markerRef": "m"}));
+    assert_eq!(
+        build_comments(PAGE, &[c], &storage, None, true)[0].selection,
+        None
+    );
+}
+
+#[test]
+fn only_the_real_marker_counts_when_cdata_contains_a_lookalike() {
+    let storage = r#"<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[<ac:inline-comment-marker ac:ref="m">偽</ac:inline-comment-marker>]]></ac:plain-text-body></ac:structured-macro><p>前<ac:inline-comment-marker ac:ref="m">本物</ac:inline-comment-marker>後</p>"#;
+    let index = MarkerIndex::from_storage(storage);
+    assert_eq!(index.lookup("m"), Some("本物"));
+}
+
+#[test]
+fn self_closing_marker_does_not_swallow_following_text() {
+    let storage = r#"<p><ac:inline-comment-marker ac:ref="e"/>後続の文</p><p><ac:inline-comment-marker ac:ref="m">対象</ac:inline-comment-marker></p>"#;
+    let index = MarkerIndex::from_storage(storage);
+    assert_eq!(index.lookup("e"), None);
+    assert_eq!(index.lookup("m"), Some("対象"));
+}
